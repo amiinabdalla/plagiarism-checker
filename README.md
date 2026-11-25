@@ -304,7 +304,7 @@ The 70 / 40 rules are in `classify()` in `similarity.py`. The web-check threshol
 
 | Name | Role |
 |---|---|
-| Amiin Abdalla | Project lead, deployment (GitHub, Render), testing |
+| *(Amiin Abdalla)* | Project lead, deployment (GitHub, Render), testing |
 | *(Mohamed yusuf gas)* | 	Documentation (Proposal, Chapters) iyo tijaabada |
 | *(Cusmaan Ayaanle)* | Backend (Flask, algorithm)|
 | *(Mohamoud mohamed shabelle)* | Interface iyo naqshada (HTML, CSS) |
