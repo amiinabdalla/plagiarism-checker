@@ -25,7 +25,8 @@ from webcheck import check_text, verdict, strip_refs
 app = Flask(__name__)
 
 # Maximum upload size: 10 MB
-app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+MAX_FILE_SIZE = 10 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 21 * 1024 * 1024
 
 # Supabase PostgreSQL connection from Render
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
@@ -122,19 +123,24 @@ def page(result=None, error=None, mode="compare", status=200):
 # GET TEXT OR UPLOADED FILE
 # ==========================================
 
+
 def get_input(side):
 
     file = request.files.get("file_" + side)
 
     if file and file.filename:
 
+        file.stream.seek(0, 2)
+        file_size = file.stream.tell()
+        file.stream.seek(0)
+
+        if file_size > MAX_FILE_SIZE:
+            return file.filename, "", "Maximum file size is 10 MB."
+
         text = strip_refs(extract_text(file))
 
         if not text.strip():
-
-            return (
-                file.filename,
-                "",
+            return file.filename, "", (
                 "No text could be read from this file. "
                 "It may be a scanned PDF."
             )
@@ -143,9 +149,7 @@ def get_input(side):
 
     return (
         "Typed text",
-        strip_refs(
-            request.form.get("text_" + side, "")
-        ),
+        strip_refs(request.form.get("text_" + side, "")),
         None
     )
 
