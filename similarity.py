@@ -22,21 +22,26 @@ def jaccard_score(a, b):
     return len(sa & sb) / len(union) if union else 0.0
 
 
+def iter_ngrams(words, n=3):
+    for i in range(len(words) - n + 1):
+        yield " ".join(words[i:i + n])
+
+
 def ngrams(words, n=3):
     """Kooxo ka kooban n eray oo isku xigta (tusaale n=3)."""
-    return [" ".join(words[i:i + n]) for i in range(len(words) - n + 1)]
+    return list(iter_ngrams(words, n))
 
 
 def shared_ngrams(a, b, n=3):
     """3-eray ee labada qoraal ku jira."""
-    return set(ngrams(tokenize(a), n)) & set(ngrams(tokenize(b), n))
+    return set(iter_ngrams(tokenize(a), n)) & set(iter_ngrams(tokenize(b), n))
 
 
 def overlap_score(a, b, n=3):
     """Boqolkiiba intee ka mid ah 3-erayda A ayaa ku jira B."""
     ga = ngrams(tokenize(a), n)
     sb = set(ngrams(tokenize(b), n))  # CHANGED: set mar keliya la sameeyo (hore wuxuu dib u sameyn jiray mar walba, aad buu u gaabin jiray)
-    return len([g for g in ga if g in sb]) / len(ga) if ga else 0.0
+    return sum(g in sb for g in ga) / len(ga) if ga else 0.0
 
 
 def highlight(text, shared, n=3):
@@ -47,18 +52,19 @@ def highlight(text, shared, n=3):
         if " ".join(t[0] for t in tokens[i:i + n]) in shared:
             for k in range(n):
                 flags[i + k] = True
-    out, pos, i = "", 0, 0
+    out, pos, i = [], 0, 0
     while i < len(tokens):
         if flags[i]:
             j = i
             while j + 1 < len(tokens) and flags[j + 1]:
                 j += 1
-            out += escape(text[pos:tokens[i][1]]) + "<mark>" + escape(text[tokens[i][1]:tokens[j][2]]) + "</mark>"
+            out.extend((escape(text[pos:tokens[i][1]]), "<mark>", escape(text[tokens[i][1]:tokens[j][2]]), "</mark>"))
             pos = tokens[j][2]
             i = j + 1
         else:
             i += 1
-    return out + escape(text[pos:])
+    out.append(escape(text[pos:]))
+    return "".join(out)
 
 
 # CHANGED [Rules 70/40]: xeerarka IF-THEN ee dukumentiga (Chapter 1, 3.2)
