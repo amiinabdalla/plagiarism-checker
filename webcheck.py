@@ -6,7 +6,8 @@ from itertools import zip_longest
 import requests
 from bs4 import BeautifulSoup
 from preprocess import tokenize
-from similarity import ngrams
+from similarity import ngrams, iter_ngrams
+from collections import Counter
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 N = 4              # weedh = 4 eray oo isku xigta
@@ -58,7 +59,7 @@ def search_ddg(query, n=5):
     """Raadi DuckDuckGo, soo celi liiska URL-ada."""
     try:  # Habka 1: maktabadda ddgs
         from ddgs import DDGS
-        results = DDGS().text(query, max_results=n)
+        results = DDGS(timeout=8).text(query, max_results=n)
         urls = [r["href"] for r in results if r.get("href")]
         if urls:
             return urls
@@ -81,10 +82,16 @@ def search_ddg(query, n=5):
 def fetch_text(url):
     """Soo qaado qoraalka bogga web-ka."""
     try:
-        r = requests.get(url, headers=HEADERS, timeout=8)
-        if "text/html" not in r.headers.get("Content-Type", ""):
-            return ""
-        soup = BeautifulSoup(r.text, "html.parser")
+        with requests.get(url, headers=HEADERS, timeout=(5, 8), stream=True) as r:
+            r.raise_for_status()
+            if "text/html" not in r.headers.get("Content-Type", ""):
+                return ""
+            data = bytearray()
+            for chunk in r.iter_content(chunk_size=32768):
+                data.extend(chunk[:max(0, 2000000-len(data))])
+                if len(data) >= 2000000:
+                    break
+            soup = BeautifulSoup(bytes(data), "html.parser")
         for tag in soup(["script", "style", "nav", "footer"]):
             tag.decompose()
         return strip_refs(soup.get_text(" "))[:300000]
@@ -94,19 +101,19 @@ def fetch_text(url):
 
 def matches(mine, other_text):
     """Kooxaha 4-eray ee qoraalkaaga ku jira qoraalka kale."""
-    other = set(ngrams(tokenize(other_text), N))
-    return {g for g in mine if g in other}
+    return {g for g in iter_ngrams(tokenize(other_text), N) if g in mine}
 
 
 def check_text(text, local_docs):
     """Hubi qoraalka: database-ka hore + internet-ka."""
-    mine = ngrams(tokenize(text), N)
+    mine = Counter(iter_ngrams(tokenize(text), N))
+    total = sum(mine.values())
     if not mine:
         return None
     sources, shared_all = [], set()
 
     def add(label, url, hit):
-        score = sum(1 for g in mine if g in hit) / len(mine)
+        score = sum(mine[g] for g in hit) / total
         if score > 0.02:  # ka dhaaf is-ekaansho aad u yar
             sources.append({"label": label, "url": url, "score": round(score * 100, 1)})
             shared_all.update(hit)
@@ -125,14 +132,15 @@ def check_text(text, local_docs):
                 if u and u not in urls:
                     urls.append(u)
         urls = urls[:MAX_PAGES]
-        pages = list(pool.map(fetch_text, urls))
-    for u, page in zip(urls, pages):
-        if page:
-            add(u, u, matches(mine, page))
+        pages_checked = 0
+        for u, page in zip(urls, pool.map(fetch_text, urls)):
+            if page:
+                pages_checked += 1
+                add(u, u, matches(mine, page))
 
-    pct = round(sum(1 for g in mine if g in shared_all) / len(mine) * 100, 1)
+    pct = round(sum(mine[g] for g in shared_all) / total * 100, 1)
     sources.sort(key=lambda s: s["score"], reverse=True)
-    return {"pct": pct, "sources": sources, "shared": shared_all, "n": N, "pages_checked": len(urls)}
+    return {"pct": pct, "sources": sources, "shared": shared_all, "n": N, "pages_checked": pages_checked}
 
 
 def verdict(pct):
