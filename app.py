@@ -1,9 +1,11 @@
 
 # BACKEND (Flask) + DATABASE (Supabase PostgreSQL)
+# PERFORMANCE UPDATE V3 - TIMING AND DIAGNOSTICS
 # Two modes: Compare Two Documents + Internet Check
 
 import os
 import hmac
+import time
 import psycopg2
 
 from contextlib import contextmanager
@@ -24,11 +26,9 @@ from webcheck import check_text, verdict, strip_refs
 
 app = Flask(__name__)
 
-# Maximum upload size: 10 MB
 MAX_FILE_SIZE = 10 * 1024 * 1024
 app.config["MAX_CONTENT_LENGTH"] = 21 * 1024 * 1024
 
-# Supabase PostgreSQL connection from Render
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
 
@@ -41,16 +41,47 @@ if not DATABASE_URL:
 
 
 # ==========================================
+# PERFORMANCE TIMER V3
+# ==========================================
+
+@contextmanager
+def performance_timer(stage):
+
+    start = time.perf_counter()
+    status = "OK"
+
+    try:
+        yield
+
+    except Exception:
+        status = "FAILED"
+        raise
+
+    finally:
+
+        elapsed = time.perf_counter() - start
+
+        print(
+            f"[PERFORMANCE] {stage}: "
+            f"{elapsed:.2f}s [{status}]",
+            flush=True
+        )
+
+
+# ==========================================
 # DATABASE CONNECTION
 # ==========================================
 
 @contextmanager
 def db():
-    con = psycopg2.connect(
-        DATABASE_URL,
-        sslmode="require",
-        connect_timeout=10
-    )
+
+    with performance_timer("Database Connection"):
+
+        con = psycopg2.connect(
+            DATABASE_URL,
+            sslmode="require",
+            connect_timeout=10
+        )
 
     try:
         yield con
@@ -89,7 +120,6 @@ def init_db():
             """)
 
 
-# Create the table automatically on startup
 init_db()
 
 
@@ -99,30 +129,35 @@ init_db()
 
 def page(result=None, error=None, mode="compare", status=200):
 
-    with db() as con:
-        with con.cursor() as cur:
+    with performance_timer("Database Count"):
 
-            cur.execute(
-                "SELECT COUNT(*) FROM public.documents"
-            )
+        with db() as con:
+            with con.cursor() as cur:
 
-            count = cur.fetchone()[0]
+                cur.execute(
+                    "SELECT COUNT(*) FROM public.documents"
+                )
 
-    return render_template(
-        "index.html",
-        result=result,
-        error=error,
-        mode=mode,
-        count=count,
-        clear_enabled=bool(ADMIN_KEY),
-        need_key=bool(ADMIN_KEY)
-    ), status
+                count = cur.fetchone()[0]
+
+    with performance_timer("HTML Rendering"):
+
+        response = render_template(
+            "index.html",
+            result=result,
+            error=error,
+            mode=mode,
+            count=count,
+            clear_enabled=bool(ADMIN_KEY),
+            need_key=bool(ADMIN_KEY)
+        )
+
+    return response, status
 
 
 # ==========================================
 # GET TEXT OR UPLOADED FILE
 # ==========================================
-
 
 def get_input(side):
 
@@ -134,12 +169,44 @@ def get_input(side):
         file_size = file.stream.tell()
         file.stream.seek(0)
 
-        if file_size > MAX_FILE_SIZE:
-            return file.filename, "", "Maximum file size is 10 MB."
+        file_mb = file_size / (1024 * 1024)
 
-        text = strip_refs(extract_text(file))
+        print(
+            f"[PERFORMANCE] Upload {side.upper()}: "
+            f"{file_mb:.2f} MB",
+            flush=True
+        )
+
+        if file_size > MAX_FILE_SIZE:
+
+            return file.filename, "", (
+                "Maximum file size is 10 MB."
+            )
+
+        # Measure extraction time
+
+        with performance_timer(
+            f"Text Extraction ({side.upper()})"
+        ):
+
+            text = extract_text(file)
+
+        # Measure reference removal
+
+        with performance_timer(
+            f"Reference Cleaning ({side.upper()})"
+        ):
+
+            text = strip_refs(text)
+
+        print(
+            f"[PERFORMANCE] Extracted characters "
+            f"({side.upper()}): {len(text)}",
+            flush=True
+        )
 
         if not text.strip():
+
             return file.filename, "", (
                 "No text could be read from this file. "
                 "It may be a scanned PDF."
@@ -147,11 +214,15 @@ def get_input(side):
 
         return file.filename, text, None
 
-    return (
-        "Typed text",
-        strip_refs(request.form.get("text_" + side, "")),
-        None
-    )
+    with performance_timer(
+        f"Typed Text Cleaning ({side.upper()})"
+    ):
+
+        text = strip_refs(
+            request.form.get("text_" + side, "")
+        )
+
+    return "Typed text", text, None
 
 
 # ==========================================
@@ -160,21 +231,63 @@ def get_input(side):
 
 def run_compare():
 
-    _, a, err_a = get_input("a")
-    _, b, err_b = get_input("b")
+    with performance_timer("Compare Input Processing"):
+
+        _, a, err_a = get_input("a")
+        _, b, err_b = get_input("b")
 
     if err_a or err_b:
         return None, err_a or err_b
 
-    if len(a.split()) < 5 or len(b.split()) < 5:
+    with performance_timer("Compare Text Validation"):
+
+        valid = (
+            len(a.split()) >= 5
+            and len(b.split()) >= 5
+        )
+
+    if not valid:
 
         return None, (
             "Both documents must contain at least 5 words."
         )
 
-    score = round(cosine_score(a, b) * 100, 1)
+    # TF-IDF and Cosine Similarity
 
-    shared = shared_ngrams(a, b, N)
+    with performance_timer("TF-IDF Cosine Similarity"):
+
+        score = round(
+            cosine_score(a, b) * 100, 1
+        )
+
+    # Shared 4-word groups
+
+    with performance_timer("Shared N-grams"):
+
+        shared = shared_ngrams(a, b, N)
+
+    # Jaccard Similarity
+
+    with performance_timer("Jaccard Similarity"):
+
+        jaccard = round(
+            jaccard_score(a, b) * 100, 1
+        )
+
+    # Word Overlap
+
+    with performance_timer("Overlap Score"):
+
+        overlap = round(
+            overlap_score(a, b, N) * 100, 1
+        )
+
+    # Highlight matching text
+
+    with performance_timer("Compare Highlighting"):
+
+        html_a = highlight(a, shared, N)
+        html_b = highlight(b, shared, N)
 
     return {
 
@@ -184,17 +297,13 @@ def run_compare():
 
         "level": classify(score),
 
-        "jaccard": round(
-            jaccard_score(a, b) * 100, 1
-        ),
+        "jaccard": jaccard,
 
-        "overlap": round(
-            overlap_score(a, b, N) * 100, 1
-        ),
+        "overlap": overlap,
 
-        "html_a": highlight(a, shared, N),
+        "html_a": html_a,
 
-        "html_b": highlight(b, shared, N)
+        "html_b": html_b
 
     }, None
 
@@ -205,12 +314,18 @@ def run_compare():
 
 def run_web():
 
-    title, text, err = get_input("w")
+    with performance_timer("Web Input Processing"):
+
+        title, text, err = get_input("w")
 
     if err:
         return None, err
 
-    if len(text.split()) < 8:
+    with performance_timer("Web Text Validation"):
+
+        valid = len(text.split()) >= 8
+
+    if not valid:
 
         return None, (
             "The text is too short "
@@ -219,20 +334,31 @@ def run_web():
 
     # Read documents from Supabase PostgreSQL
 
-    with db() as con:
-        with con.cursor() as cur:
+    with performance_timer("Database Read"):
 
-            cur.execute("""
-                SELECT title, created, body
-                FROM public.documents
-                WHERE body != %s
-            """, (text,))
+        with db() as con:
+            with con.cursor() as cur:
 
-            docs = cur.fetchall()
+                cur.execute("""
+                    SELECT title, created, body
+                    FROM public.documents
+                    WHERE body != %s
+                """, (text,))
+
+                docs = cur.fetchall()
+
+    print(
+        f"[PERFORMANCE] Database documents: {len(docs)}",
+        flush=True
+    )
 
     # Internet and database similarity check
 
-    result = check_text(text, docs)
+    with performance_timer(
+        "Internet Check + Similarity Calculation"
+    ):
+
+        result = check_text(text, docs)
 
     if result is None:
 
@@ -241,58 +367,64 @@ def run_web():
             "(at least 8 words required)."
         )
 
+    # Highlighting
+
+    with performance_timer("Web Highlighting"):
+
+        highlighted_text = highlight(
+            text,
+            result["shared"],
+            result["n"]
+        )
+
     result.update(
 
         mode="web",
 
         verdict=verdict(result["pct"]),
 
-        html=highlight(
-            text,
-            result["shared"],
-            result["n"]
-        ),
+        html=highlighted_text,
 
         saved=False
 
     )
 
-    # Save only when the user gives permission
+    # Save only with user permission
 
     if request.form.get("save"):
 
-        with db() as con:
-            with con.cursor() as cur:
+        with performance_timer("Database Save"):
 
-                # Prevent duplicate document storage
-
-                cur.execute("""
-                    SELECT 1
-                    FROM public.documents
-                    WHERE body = %s
-                """, (text,))
-
-                existing = cur.fetchone()
-
-                if not existing:
+            with db() as con:
+                with con.cursor() as cur:
 
                     cur.execute("""
-                        INSERT INTO public.documents
-                        (title, body, created)
-                        VALUES (%s, %s, %s)
-                    """, (
+                        SELECT 1
+                        FROM public.documents
+                        WHERE body = %s
+                    """, (text,))
 
-                        title,
+                    existing = cur.fetchone()
 
-                        text,
+                    if not existing:
 
-                        datetime.now().strftime(
-                            "%Y-%m-%d %H:%M"
-                        )
+                        cur.execute("""
+                            INSERT INTO public.documents
+                            (title, body, created)
+                            VALUES (%s, %s, %s)
+                        """, (
 
-                    ))
+                            title,
 
-        result["saved"] = True
+                            text,
+
+                            datetime.now().strftime(
+                                "%Y-%m-%d %H:%M"
+                            )
+
+                        ))
+
+            result["saved"] = True
 
     return result, None
 
@@ -306,17 +438,36 @@ def index():
 
     if request.method == "POST":
 
-        mode = request.form.get(
-            "mode", "compare"
-        )
+        with performance_timer("TOTAL REQUEST PROCESSING"):
 
-        if mode == "compare":
-            result, error = run_compare()
+            with performance_timer("Request Form Parsing"):
 
-        else:
-            result, error = run_web()
+                mode = request.form.get(
+                    "mode", "compare"
+                )
 
-        return page(result, error, mode)
+            print(
+                f"[PERFORMANCE] START MODE: {mode}",
+                flush=True
+            )
+
+            if mode == "compare":
+
+                with performance_timer(
+                    "TOTAL COMPARE PROCESSING"
+                ):
+
+                    result, error = run_compare()
+
+            else:
+
+                with performance_timer(
+                    "TOTAL WEB PROCESSING"
+                ):
+
+                    result, error = run_web()
+
+            return page(result, error, mode)
 
     return page()
 
@@ -329,7 +480,10 @@ def index():
 def too_large(e):
 
     return page(
-        error="The file is too large (maximum 10 MB).",
+        error=(
+            "Upload is too large. Maximum 10 MB per file "
+            "and 21 MB per request."
+        ),
         status=413
     )
 
@@ -341,7 +495,9 @@ def too_large(e):
 @app.errorhandler(psycopg2.Error)
 def database_error(e):
 
-    app.logger.error("PostgreSQL operation failed.")
+    app.logger.error(
+        "PostgreSQL operation failed."
+    )
 
     return (
         "Database connection or operation failed. "
