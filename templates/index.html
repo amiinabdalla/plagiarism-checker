@@ -129,6 +129,8 @@ mark{background:var(--blue);color:var(--white);border-radius:4px;padding:1px 4px
         <label class="upload"><input type="file" name="file_b" accept=".pdf,.docx,.txt"><span data-default="Or upload PDF, DOCX or TXT (max 10 MB)">Or upload PDF, DOCX or TXT (max 10 MB)</span></label>
       </div>
     </div>
+    <label class="check"><input type="checkbox" name="save_compare" value="1"> Save both documents to the database</label>
+    <p class="note">Optional: the extracted text of both documents will be stored only if you tick this box. Saved texts may be used to compare future submissions. Duplicate texts are not stored again. Only save documents you have permission to share; do not save confidential documents.</p>
     <button type="submit" class="go" data-busy="Comparing documents..."><span class="spin"></span><span class="btxt">Compare documents</span></button>
     <div class="progress" aria-hidden="true"><i></i></div>
     <p class="note status" role="status" aria-live="polite"></p>
@@ -165,6 +167,13 @@ mark{background:var(--blue);color:var(--white);border-radius:4px;padding:1px 4px
         {% if result.mode == 'compare' %}
         <div class="verdict">{{ result.level }}</div>
         <p class="meta">TF-IDF cosine similarity. Jaccard: {{ result.jaccard }}%. 4-word overlap: {{ result.overlap }}%.</p>
+        {% if result.save_requested %}
+          {% if result.save_error %}
+          <p class="file-error" role="alert">Comparison completed, but the documents could not be saved. No new documents were confirmed saved.</p>
+          {% else %}
+          <p class="note" role="status">Database saving completed: {{ result.saved_count }} new document(s) saved; {{ 2 - result.saved_count }} duplicate(s) skipped.</p>
+          {% endif %}
+        {% endif %}
         {% else %}
         <div class="verdict">{{ result.verdict }}</div>
         <p class="meta">Web pages checked: {{ result.pages_checked }}{% if result.saved %}. This text was saved to the database.{% endif %}</p>
