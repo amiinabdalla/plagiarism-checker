@@ -86,3 +86,42 @@ def classify(score):
     if score >= 40:
         return "Moderate Similarity"
     return "Low Similarity"
+
+
+def compare_scores(a, b, n=4):
+    """Compute the existing metrics while reusing tokens and n-grams."""
+    from preprocess import STOP, stem_word
+    wa = tokenize(a)
+    same = a == b
+    wb = wa if same else tokenize(b)
+    ca = [stem_word(w) for w in wa if w not in STOP]
+    cb = ca if same else [stem_word(w) for w in wb if w not in STOP]
+    sa, sb = set(ca), set(cb)
+    union = sa | sb
+    jaccard = len(sa & sb) / len(union) if union else 0.0
+    # Preserve TF-IDF vectorizer's default token filter.
+    if same:
+        cosine = float(any(len(w) >= 2 for w in ca))
+    else:
+        try:
+            matrix = TfidfVectorizer().fit_transform([' '.join(ca), ' '.join(cb)]) if ca and cb else None
+            cosine = float(cosine_similarity(matrix[0], matrix[1])[0][0]) if matrix is not None else 0.0
+        except ValueError as exc:
+            if 'empty vocabulary' not in str(exc):
+                raise
+            cosine = 0.0
+    del ca, cb, sa, sb, union
+    grams_b = set(iter_ngrams(wb, n))
+    total = max(0, len(wa)-n+1)
+    if same:
+        shared = grams_b
+        overlap = 1.0 if total else 0.0
+    else:
+        shared = set()
+        hits = 0
+        for gram in iter_ngrams(wa, n):
+            if gram in grams_b:
+                shared.add(gram)
+                hits += 1
+        overlap = hits / total if total else 0.0
+    return cosine, jaccard, overlap, shared
