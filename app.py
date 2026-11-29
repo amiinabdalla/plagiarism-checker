@@ -225,11 +225,31 @@ def get_input(side):
 # MODE 1: COMPARE TWO DOCUMENTS
 # ==========================================
 
+def save_documents(items):
+    """Store distinct cleaned texts in one transaction."""
+    inserted = 0
+    with performance_timer("Compare Database Save"):
+        with db() as con:
+            with con.cursor() as cur:
+                # Serialize duplicate checks among compare submissions.
+                cur.execute("LOCK TABLE public.documents IN SHARE ROW EXCLUSIVE MODE")
+                for title, body in items:
+                    cur.execute("""
+                        INSERT INTO public.documents (title, body, created)
+                        SELECT %s, %s, %s
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM public.documents WHERE body = %s
+                        )
+                    """, (title, body, datetime.now().strftime("%Y-%m-%d %H:%M"), body))
+                    inserted += cur.rowcount
+    return inserted
+
+
 def run_compare():
 
     with performance_timer("Compare Input Processing"):
-        _, a, err_a = get_input("a")
-        _, b, err_b = get_input("b")
+        title_a, a, err_a = get_input("a")
+        title_b, b, err_b = get_input("b")
 
     if err_a or err_b:
         return None, err_a or err_b
@@ -250,7 +270,20 @@ def run_compare():
         html_a = highlight(a, shared, N)
         html_b = highlight(b, shared, N)
 
+    save_requested = request.form.get("save_compare") == "1"
+    saved_count = 0
+    save_error = False
+    if save_requested:
+        try:
+            saved_count = save_documents(((title_a, a), (title_b, b)))
+        except psycopg2.Error:
+            app.logger.error("Compare document storage failed.")
+            save_error = True
+
     return {
+        "save_requested": save_requested,
+        "saved_count": saved_count,
+        "save_error": save_error,
         "mode": "compare",
         "pct": score,
         "level": classify(score),
@@ -351,6 +384,7 @@ def run_web():
             with db() as con:
                 with con.cursor() as cur:
 
+                    cur.execute("LOCK TABLE public.documents IN SHARE ROW EXCLUSIVE MODE")
                     cur.execute("""
                         SELECT 1
                         FROM public.documents
