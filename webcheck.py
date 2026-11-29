@@ -7,7 +7,7 @@ import requests
 from bs4 import BeautifulSoup
 from preprocess import tokenize
 from similarity import ngrams, iter_ngrams
-from collections import Counter
+from collections import Counter, deque
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 N = 4              # weedh = 4 eray oo isku xigta
@@ -35,7 +35,7 @@ def pick_queries(text):
         sentences = [p for p in parts if len(p.split()) >= 6] or [text]
     step = max(1, len(sentences) // MAX_QUERIES)
     chosen = sentences[::step][:MAX_QUERIES]
-    return [" ".join(p.split()[:12]) for p in chosen]
+    return list(dict.fromkeys(" ".join(p.split()[:12]) for p in chosen))
 
 
 def search_wikipedia(query, n=2):
@@ -99,14 +99,22 @@ def fetch_text(url):
         return ""
 
 
+def stream_ngrams(text):
+    window = deque(maxlen=N)
+    for m in re.finditer(r"\w+", text.lower()):
+        window.append(m.group())
+        if len(window) == N:
+            yield " ".join(window)
+
+
 def matches(mine, other_text):
     """Kooxaha 4-eray ee qoraalkaaga ku jira qoraalka kale."""
-    return {g for g in iter_ngrams(tokenize(other_text), N) if g in mine}
+    return {g for g in stream_ngrams(other_text) if g in mine}
 
 
 def check_text(text, local_docs):
     """Hubi qoraalka: database-ka hore + internet-ka."""
-    mine = Counter(iter_ngrams(tokenize(text), N))
+    mine = Counter(stream_ngrams(text))
     total = sum(mine.values())
     if not mine:
         return None
@@ -124,7 +132,7 @@ def check_text(text, local_docs):
 
     # 2) Internet
     queries = pick_queries(text)
-    with ThreadPoolExecutor(max_workers=4) as pool:  # raadinta iyo akhrinta si wada jir ah
+    with ThreadPoolExecutor(max_workers=2) as pool:  # raadinta iyo akhrinta si wada jir ah
         found = list(pool.map(search_web, queries))
         urls = []
         for group in zip_longest(*found):  # weedh walba natiijo ka qaado (isku-beddel)
