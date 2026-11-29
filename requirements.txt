@@ -9,3 +9,4 @@ beautifulsoup4>=4.12
 ddgs>=9.0
 gunicorn>=22.0
 psycopg2-binary>=2.9.9,<3
+pypdfium2>=4.30,<6
