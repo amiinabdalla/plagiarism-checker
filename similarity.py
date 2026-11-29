@@ -39,32 +39,43 @@ def shared_ngrams(a, b, n=3):
 
 def overlap_score(a, b, n=3):
     """Boqolkiiba intee ka mid ah 3-erayda A ayaa ku jira B."""
-    ga = ngrams(tokenize(a), n)
-    sb = set(ngrams(tokenize(b), n))  # CHANGED: set mar keliya la sameeyo (hore wuxuu dib u sameyn jiray mar walba, aad buu u gaabin jiray)
-    return sum(g in sb for g in ga) / len(ga) if ga else 0.0
+    words = tokenize(a)
+    ga = iter_ngrams(words, n)
+    sb = set(iter_ngrams(tokenize(b), n))  # CHANGED: set mar keliya la sameeyo (hore wuxuu dib u sameyn jiray mar walba, aad buu u gaabin jiray)
+    total = max(0, len(words) - n + 1)
+    return sum(g in sb for g in ga) / total if total else 0.0
 
 
 def highlight(text, shared, n=3):
-    """Qoraalka ku celi isagoo weedhaha la koobiyeeyay ku duuban <mark>."""
-    tokens = [(m.group().lower(), m.start(), m.end()) for m in re.finditer(r"\w+", text)]
-    flags = [False] * len(tokens)
-    for i in range(len(tokens) - n + 1):
-        if " ".join(t[0] for t in tokens[i:i + n]) in shared:
-            for k in range(n):
-                flags[i + k] = True
-    out, pos, i = [], 0, 0
-    while i < len(tokens):
-        if flags[i]:
+    """Bound HTML preview; full document similarity is calculated separately."""
+    limit = 100_000
+    preview = text[:limit]
+    if not shared:
+        html = escape(preview)
+    else:
+        tokens = [(m.group().lower(), m.start(), m.end())
+                  for m in re.finditer(r"\w+", preview)]
+        flags = bytearray(len(tokens))
+        for i in range(len(tokens) - n + 1):
+            if " ".join(t[0] for t in tokens[i:i+n]) in shared:
+                flags[i:i+n] = b"\x01" * n
+        out, pos, i = [], 0, 0
+        while i < len(tokens):
+            if not flags[i]:
+                i += 1
+                continue
             j = i
-            while j + 1 < len(tokens) and flags[j + 1]:
+            while j+1 < len(tokens) and flags[j+1]:
                 j += 1
-            out.extend((escape(text[pos:tokens[i][1]]), "<mark>", escape(text[tokens[i][1]:tokens[j][2]]), "</mark>"))
+            out.extend((escape(preview[pos:tokens[i][1]]), "<mark>",
+                        escape(preview[tokens[i][1]:tokens[j][2]]), "</mark>"))
             pos = tokens[j][2]
-            i = j + 1
-        else:
-            i += 1
-    out.append(escape(text[pos:]))
-    return "".join(out)
+            i = j+1
+        out.append(escape(preview[pos:]))
+        html = "".join(out)
+    if len(text) > limit:
+        html += "\n\n[Preview limited to the first 100,000 characters. Similarity score uses the full extracted text; this report contains a preview only.]"
+    return html
 
 
 # CHANGED [Rules 70/40]: xeerarka IF-THEN ee dukumentiga (Chapter 1, 3.2)
