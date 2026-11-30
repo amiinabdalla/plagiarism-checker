@@ -5,14 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plagiarism Checker</title>
 
-<!-- Google Analytics -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-6JJW6ZTW27"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-6JJW6ZTW27');
-</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231550e6'/%3E%3Cpath d='M18 12h20l10 10v28a3 3 0 0 1-3 3H18a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z' fill='none' stroke='white' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='40' cy='40' r='8' fill='%231550e6' stroke='white' stroke-width='4'/%3E%3Cpath d='M46 46l8 8' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 /* ===== Labada midab: BULUUG iyo CADAAN ===== */
@@ -93,6 +85,12 @@ mark{background:var(--blue);color:var(--white);border-radius:4px;padding:1px 4px
 </head>
 <body>
 
+<nav style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 20px;background:#fff">
+  <a href="{{ url_for('index') }}"><b>Plagiarism Checker</b></a>
+  <a href="{{ url_for('dashboard') }}">Dashboard</a>
+  <span style="margin-left:auto">{{ current_user.name }}</span>
+  <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="ghost">Logout</button></form>
+</nav>
 <header class="hero">
   <div class="bubble b1"></div><div class="bubble b2"></div><div class="bubble b3"></div>
   <svg class="logo" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
@@ -112,8 +110,10 @@ mark{background:var(--blue);color:var(--white);border-radius:4px;padding:1px 4px
     <button type="button" class="tab" id="tab-web" onclick="showMode('web')">Check against the internet</button>
   </div>
 
+  <p class="note">Scan history stores filenames, scores and dates in your account even when document saving is not selected. Saved document text is used for future database comparisons. Only save content you have permission to share.</p>
   <!-- MODE 1: Compare two documents (TF-IDF + cosine) -->
   <form class="panel card" id="panel-compare" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="mode" value="compare">
     <div class="two">
       <div>
@@ -139,6 +139,7 @@ mark{background:var(--blue);color:var(--white);border-radius:4px;padding:1px 4px
 
   <!-- MODE 2: Check against the internet -->
   <form class="panel card" id="panel-web" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="mode" value="web">
     <textarea name="text_w" placeholder="Type or paste your text here"></textarea>
     <span class="counter"><span class="wc">0</span> words</span>
@@ -152,6 +153,7 @@ mark{background:var(--blue);color:var(--white);border-radius:4px;padding:1px 4px
   </form>
 
   {% if result %}
+  {% if result.history_error %}<div class="err">Scan completed, but history could not be saved.</div>{% endif %}
   <div class="printhead"><h2 style="margin:0">Document Plagiarism Checker: Report</h2><p id="stamp"></p></div>
   <div class="card">
     <div class="result">
@@ -176,7 +178,8 @@ mark{background:var(--blue);color:var(--white);border-radius:4px;padding:1px 4px
         {% endif %}
         {% else %}
         <div class="verdict">{{ result.verdict }}</div>
-        <p class="meta">Web pages checked: {{ result.pages_checked }}{% if result.saved %}. This text was saved to the database.{% endif %}</p>
+        <p class="meta">Web pages checked: {{ result.pages_checked }}{% if result.saved %}. {% if result.saved_count %}This text was saved to the database.{% else %}An identical text already exists; no new copy was stored.{% endif %}{% endif %}</p>
+        {% if result.save_error %}<p class="note">The scan completed, but document saving failed.</p>{% endif %}
         {% if result.pages_checked == 0 %}<p class="note">No results were found on the internet. Check your connection and try again.</p>{% endif %}
         {% endif %}
         <p class="note">This tool measures text similarity. It does not decide whether plagiarism occurred; a human reviewer must judge.</p>
