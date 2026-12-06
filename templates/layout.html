@@ -1,241 +1,79 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Plagiarism Checker{% endblock %}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231550e6'/%3E%3Cpath d='M18 12h20l10 10v28a3 3 0 0 1-3 3H18a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z' fill='none' stroke='white' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='40' cy='40' r='8' fill='%231550e6' stroke='white' stroke-width='4'/%3E%3Cpath d='M46 46l8 8' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7fd;color:#172a4d;font:16px system-ui,sans-serif}
+nav{background:#1550e6;color:white;padding:16px max(16px,calc((100% - 1060px)/2));display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+nav a{color:white}
+nav form{margin-left:auto}
+main{max-width:1060px;margin:32px auto;padding:0 16px}
+a{color:#1550e6}
+h1,h2{margin-top:0}
+section,.card{background:white;border:1px solid #dce5f4;border-radius:12px;padding:22px;margin-bottom:16px}
+label{display:block;margin:12px 0 5px}
+input:not([type=hidden]){width:100%;padding:12px;border:1px solid #b5c5de;border-radius:7px;font:inherit}
+button,.btn{display:inline-block;background:#1550e6;color:white;padding:10px 16px;border:0;border-radius:8px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+button.secondary{background:#e8efff;color:#1550e6}
+.auth{max-width:450px;margin:45px auto}
+.auth button{width:100%;margin-top:20px}
+.error{color:#9e2020;background:#fff0f0;padding:10px;border-radius:6px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stats strong{display:block;font-size:32px;color:#1550e6}
+.muted{color:#52617a;font-size:.9rem}
+.tablewrap{overflow:auto}
+table{border-collapse:collapse;width:100%}
+td,th{padding:10px;border-bottom:1px solid #e3e9f3;text-align:left;overflow-wrap:anywhere}
+td form{margin:0}
+footer{text-align:center;color:#52617a;padding:20px;font-size:.85rem}
 
-    <title>{% block title %}Plagiarism Checker{% endblock %}</title>
 
-    <!-- Browser Tab Logo / Favicon -->
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231550e6'/%3E%3Cpath d='M18 12h20l10 10v28a3 3 0 0 1-3 3H18a3 3 0 0 1-3-3V15a3 3 0 0 1 3-3z' fill='none' stroke='white' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='40' cy='40' r='8' fill='%231550e6' stroke='white' stroke-width='4'/%3E%3Cpath d='M46 46l8 8' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+/* Error alerts: visible inside the active form */
+.err, .error-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    background: #fef2f2;
+    color: #991b1b;
+    border: 1px solid #fca5a5;
+    border-left: 4px solid #dc2626;
+    padding: 14px 16px;
+    border-radius: 10px;
+    margin: 0 0 18px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.error-icon {
+    flex: 0 0 26px;
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #dc2626;
+    color: white;
+    font-weight: 700;
+}
+.error-alert strong { display: block; margin-bottom: 3px; }
 
-    <style>
-
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-            background: #f4f7fd;
-            color: #172a4d;
-            font: 16px system-ui, sans-serif;
-        }
-
-        /* Navigation Bar */
-
-        nav {
-            background: #1550e6;
-            color: white;
-            padding: 16px max(16px, calc((100% - 1060px)/2));
-            display: flex;
-            gap: 18px;
-            align-items: center;
-            flex-wrap: wrap;
-        }
-
-        nav a {
-            color: white;
-        }
-
-        nav form {
-            margin-left: auto;
-        }
-
-        /* Main Content */
-
-        main {
-            max-width: 1060px;
-            margin: 32px auto;
-            padding: 0 16px;
-        }
-
-        a {
-            color: #1550e6;
-        }
-
-        h1, h2 {
-            margin-top: 0;
-        }
-
-        section, .card {
-            background: white;
-            border: 1px solid #dce5f4;
-            border-radius: 12px;
-            padding: 22px;
-            margin-bottom: 16px;
-        }
-
-        /* Forms */
-
-        label {
-            display: block;
-            margin: 12px 0 5px;
-        }
-
-        input:not([type=hidden]) {
-            width: 100%;
-            padding: 12px;
-            border: 1px solid #b5c5de;
-            border-radius: 7px;
-            font: inherit;
-        }
-
-        /* Buttons */
-
-        button, .btn {
-            display: inline-block;
-            background: #1550e6;
-            color: white;
-            padding: 10px 16px;
-            border: 0;
-            border-radius: 8px;
-            font: inherit;
-            font-weight: 600;
-            text-decoration: none;
-            cursor: pointer;
-        }
-
-        button.secondary {
-            background: #e8efff;
-            color: #1550e6;
-        }
-
-        /* Login and Register */
-
-        .auth {
-            max-width: 450px;
-            margin: 45px auto;
-        }
-
-        .auth button {
-            width: 100%;
-            margin-top: 20px;
-        }
-
-        .error {
-            color: #9e2020;
-            background: #fff0f0;
-            padding: 10px;
-            border-radius: 6px;
-        }
-
-        /* Dashboard Statistics */
-
-        .stats {
-            display: grid;
-            grid-template-columns: repeat(
-                auto-fit, minmax(150px, 1fr)
-            );
-            gap: 12px;
-        }
-
-        .stats strong {
-            display: block;
-            font-size: 32px;
-            color: #1550e6;
-        }
-
-        .muted {
-            color: #52617a;
-            font-size: .9rem;
-        }
-
-        /* Dashboard Tables */
-
-        .tablewrap {
-            overflow: auto;
-        }
-
-        table {
-            border-collapse: collapse;
-            width: 100%;
-        }
-
-        td, th {
-            padding: 10px;
-            border-bottom: 1px solid #e3e9f3;
-            text-align: left;
-            overflow-wrap: anywhere;
-        }
-
-        td form {
-            margin: 0;
-        }
-
-        /* Footer */
-
-        footer {
-            text-align: center;
-            color: #52617a;
-            padding: 20px;
-            font-size: .85rem;
-        }
-
-    </style>
+.error { background:#fef2f2; color:#991b1b; border:1px solid #fca5a5; border-left:4px solid #dc2626; padding:14px; }
+</style>
 </head>
-
 <body>
-
-    <!-- Navigation Bar -->
-
-    <nav>
-
-        <b>Document Plagiarism Checker</b>
-
-        {% if current_user %}
-
-            <a href="{{ url_for('index') }}">
-                New scan
-            </a>
-
-            <a href="{{ url_for('dashboard') }}">
-                Dashboard
-            </a>
-
-            <form method="post"
-                  action="{{ url_for('logout') }}">
-
-                <input type="hidden"
-                       name="csrf_token"
-                       value="{{ csrf_token }}">
-
-                <button class="secondary">
-                    Logout
-                </button>
-
-            </form>
-
-        {% else %}
-
-            <a href="{{ url_for('login') }}">
-                Login
-            </a>
-
-            <a href="{{ url_for('register') }}">
-                Register
-            </a>
-
-        {% endif %}
-
-    </nav>
-
-    <!-- Page Content -->
-
-    <main>
-
-        {% block body %}
-        {% endblock %}
-
-    </main>
-
-    <!-- Footer -->
-
-    <footer>
-        Academic similarity analysis •
-        Similarity is not proof of plagiarism.
-    </footer>
-
+<nav>
+<b>Document Plagiarism Checker</b>{% if current_user %}<a href="{{ url_for('index') }}">New scan</a>
+<a href="{{ url_for('dashboard') }}">Dashboard</a>
+<form method="post" action="{{ url_for('logout') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<button class="secondary">Logout</button>
+</form>{% else %}<a href="{{ url_for('login') }}">Login</a>
+<a href="{{ url_for('register') }}">Register</a>{% endif %}</nav>
+<main>{% block body %}
+{% endblock %}</main>
+<footer>Academic similarity analysis • Similarity is not proof of plagiarism.</footer>
 </body>
 </html>
